@@ -57,6 +57,10 @@ end
 substitutions.tags = function(ctx)
 	return require("notes.util").yaml_tags(ctx and ctx.partial_note and ctx.partial_note.tags or {})
 end
+-- {{aliases}}: its aliases, as a list (none for a new note).
+substitutions.aliases = function(ctx)
+	return require("notes.util").yaml_tags(ctx and ctx.partial_note and ctx.partial_note.aliases or {})
+end
 substitutions.title_yaml = function(ctx)
 	local note = ctx and ctx.partial_note
 	return require("notes.util").yaml_scalar(note and (note.title or note.id) or "")

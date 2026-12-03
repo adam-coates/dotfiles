@@ -127,14 +127,33 @@ function M.new_note(title)
 	end)
 end
 
---- A person, in the people folder.
+--- A person, in the people folder. After the name it asks what else you call them
+--- (their aliases, comma-separated), offering the first name: "Natalia" for
+--- Natalia Zaretskaya, so [[Nata… finds her and links [[Natalia Zaretskaya|Natalia]].
 function M.new_person()
 	util.input({ prompt = "Name" }, function(name)
-		if not name or vim.trim(name) == "" then
+		name = vim.trim(name or "")
+		if name == "" then
 			return
 		end
-		local folder = settings.folders.people
-		vault.create(vault.abs(folder) .. "/" .. util.filename(vim.trim(name)) .. ".md", { template = "person", vars = { title = vim.trim(name), location = folder } })
+		local first = name:match("^(%S+)%s+%S") or ""
+		vim.ui.input({ prompt = "Also called (comma-separated, or empty)", default = first }, function(answer)
+			if answer == nil then
+				return -- cancelled
+			end
+			local aliases = {}
+			for alias in answer:gmatch("[^,]+") do
+				alias = vim.trim(alias)
+				if alias ~= "" and alias ~= name and not vim.tbl_contains(aliases, alias) then
+					aliases[#aliases + 1] = alias
+				end
+			end
+			local folder = settings.folders.people
+			vault.create(vault.abs(folder) .. "/" .. util.filename(name) .. ".md", {
+				template = "person",
+				vars = { title = name, location = folder, aliases = util.yaml_tags(aliases) },
+			})
+		end)
 	end)
 end
 
