@@ -158,7 +158,7 @@ To wrap text in a snippet: select it, `Ctrl-s`, type the trigger (`b`, `quote`, 
 | `xe`  | export                  | `xf`  | export PDF                 |
 | `xp`  | preview in the browser  | `xs`  | present as slides          |
 | `rr`  | search and replace      | `rt`  | rename a tag               |
-| `re`  | section to its own note | `rE`  | the same, embedded         |
+| `re`  | section (or selected lines) to its own note | `rE` | the section, embedded |
 | `rf`  | tidy formatting         | `rw`  | replace word               |
 
 ### w: vault, z: zotero

@@ -104,6 +104,64 @@ function M.rename_tag_in(lines, old, new, body)
 	return out
 end
 
+--- A new note called `title` holding `body`, made from the note template like any
+--- other note. It goes beside `entry`, or to the inbox when `entry` is a daily,
+--- weekly, monthly or yearly note (a daily note's date carries over). Returns its
+--- path, or nil when a note of that name is already there.
+local function note_from(entry, title, body)
+	local dir, from_log = vim.fs.joinpath(vault.root(), entry.folder), false
+	for _, kind in ipairs({ "daily", "weekly", "monthly", "yearly" }) do
+		local folder = vault.folder(kind)
+		if dir == folder or vim.startswith(dir, folder .. "/") then
+			from_log = true
+		end
+	end
+	local path = vim.fs.joinpath(from_log and vault.folder("inbox") or dir, title .. ".md")
+	if vim.uv.fs_stat(path) then
+		return nil
+	end
+	local day = from_log and entry.name:match("^%d%d%d%d%-%d%d%-%d%d$") or nil
+	vault.create(path, { template = "note", open = false, vars = { day = day } })
+	local text = util.read(path):gsub("%s+$", "")
+	util.write(path, text .. "\n\n" .. table.concat(body, "\n"):gsub("%s+$", "") .. "\n")
+	index.update(path)
+	return path
+end
+
+local function moved(buf, title)
+	vim.cmd("silent update")
+	vim.api.nvim_exec_autocmds("User", { pattern = "NotesChanged", data = {} })
+	util.notify("Moved to “" .. title .. "” (Enter on the link opens it)")
+end
+
+--- Move the selected lines to a note of their own, asking for its title, and leave
+--- a link in their place.
+function M.extract_selection()
+	local buf = vim.api.nvim_get_current_buf()
+	local entry = index.buffer(buf)
+	local first, last = vim.fn.line("v"), vim.fn.line(".")
+	if first > last then
+		first, last = last, first
+	end
+	vim.api.nvim_feedkeys(vim.keycode("<Esc>"), "nx", false)
+	if not entry then
+		return
+	end
+	vim.ui.input({ prompt = "Title for the new note: " }, function(input)
+		local title = input and util.filename(vim.trim(input)) or ""
+		if title == "" then
+			return
+		end
+		local lines = vim.api.nvim_buf_get_lines(buf, first - 1, last, false)
+		if not note_from(entry, title, lines) then
+			return util.notify("“" .. title .. "” already exists", "warn")
+		end
+		local indent = lines[1]:match("^%s*") or ""
+		vim.api.nvim_buf_set_lines(buf, first - 1, last, false, { indent .. "[[" .. title .. "]]" })
+		moved(buf, title)
+	end)
+end
+
 --- Move the section under the cursor to a note of its own, leaving a link (or with
 --- `embed`, an embed) behind.
 function M.extract_section(embed)
@@ -131,10 +189,6 @@ function M.extract_section(embed)
 		end
 	end
 	local title = util.filename(util.plain(heading.text))
-	local path = vim.fs.joinpath(vault.root(), entry.folder, title .. ".md")
-	if vim.uv.fs_stat(path) then
-		return util.notify("“" .. title .. "” already exists", "warn")
-	end
 	-- Footnotes stay behind, and go along too when the section uses them.
 	local body, footnotes = {}, {}
 	for _, line in ipairs(vim.api.nvim_buf_get_lines(buf, heading.line, last, false)) do
@@ -149,16 +203,14 @@ function M.extract_section(embed)
 	if #used > 0 then
 		vim.list_extend(body, vim.list_extend({ "" }, used))
 	end
-	local text = require("notes.template").render("note", { title = title })
-	util.write(path, text:gsub("%s+$", "") .. "\n\n" .. table.concat(body, "\n"):gsub("%s+$", "") .. "\n")
+	if not note_from(entry, title, body) then
+		return util.notify("“" .. title .. "” already exists", "warn")
+	end
 	local hashes = ("#"):rep(heading.level)
 	local left = { hashes .. " " .. heading.text, "", (embed and "!" or "") .. "[[" .. title .. "]]", "" }
 	vim.list_extend(left, footnotes)
 	vim.api.nvim_buf_set_lines(buf, heading.line - 1, last, false, left)
-	vim.cmd("silent update")
-	index.update(path)
-	vim.api.nvim_exec_autocmds("User", { pattern = "NotesChanged", data = {} })
-	util.notify("Moved to " .. title)
+	moved(buf, title)
 end
 
 --- Set a property in the frontmatter, adding the block when there is none.
