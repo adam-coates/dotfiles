@@ -218,6 +218,7 @@ Surround: `saiwb` bold, `saiwl` link, `saiww` wiki link, `sd` removes, `sr` repl
 | Board         | `hjkl` move, `HJKL` move card, `a` add, `e` edit, `x` tick, `@` date, `Enter` note, `o` text, `?` |
 | Calendar      | `hjkl` day, `HL` month, `JK` year, `Enter` day, `w` `m` `y` notes, `a` task |
 | Cards         | `Space` answer, `1`–`4` rate, `e` edit, `s` skip                         |
+| Query results | `Enter` open the note; on a table `Ctrl-e` (or `e`) changes a value in that note's properties |
 | Pickers       | `Ctrl-x` `Ctrl-v` split, `Ctrl-l` insert link, `Ctrl-n` new, `Ctrl-t` tick a task |
 | Capture       | `Ctrl-s` today, `Ctrl-t` tasks, `Ctrl-n` new note                        |
 

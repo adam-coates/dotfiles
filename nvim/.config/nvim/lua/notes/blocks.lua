@@ -397,8 +397,190 @@ function M.current()
 	end
 end
 
---- List the results of the block under the cursor.
-function M.pick()
+-- Editing a table ------------------------------------------------------------------------
+-- The table is drawn, not text, so a cell can't be typed into. Instead <CR> on a TABLE
+-- lists its rows with their values, and <C-e> (or e) changes one of them: the
+-- property is set in the note the row comes from, and the table redraws.
+
+--- Columns that show a property as it is (`email`, not `file.name` or `length(tags)`).
+local function property_columns(result)
+	local cols = {}
+	for i, h in ipairs(result.headers or {}) do
+		if h.field and h.field:match("^[%a_][%w_%-]*$") and h.field ~= "file" then
+			cols[#cols + 1] = { index = i, field = h.field, name = h.name }
+		end
+	end
+	return cols
+end
+
+--- `lines` with `key` set in the properties: one value, or with `as_list` the
+--- comma-separated `value` as a list; empty leaves the property, but blank.
+local function with_property(lines, key, value, as_list)
+	local new
+	if as_list then
+		local items = {}
+		for item in value:gmatch("[^,]+") do
+			if vim.trim(item) ~= "" then
+				items[#items + 1] = vim.trim(item)
+			end
+		end
+		new = vim.split(key .. ":" .. util.yaml_tags(items), "\n", { plain = true })
+	elseif value == "" then
+		new = { key .. ":" }
+	else
+		local iso = value:match("^%d%d%d%d%-%d%d%-%d%d$") -- a date stays a date
+		new = { key .. ": " .. (iso and value or util.yaml_scalar(value)) }
+	end
+	local out = vim.list_extend({}, lines)
+	if not (out[1] or ""):match("^%-%-%-%s*$") then
+		return vim.list_extend(vim.list_extend({ "---" }, new), vim.list_extend({ "---", "" }, out))
+	end
+	for i = 2, #out do
+		if out[i]:match("^%-%-%-%s*$") then
+			for j = #new, 1, -1 do
+				table.insert(out, i, new[j])
+			end
+			return out
+		elseif out[i]:match("^" .. vim.pesc(key) .. "%s*:") then
+			local stop = i
+			while out[stop + 1] and (out[stop + 1]:match("^%s+%S") or out[stop + 1]:match("^%-%s")) do
+				stop = stop + 1
+			end
+			for _ = i, stop do
+				table.remove(out, i)
+			end
+			for j = #new, 1, -1 do
+				table.insert(out, i, new[j])
+			end
+			return out
+		end
+	end
+	return out
+end
+
+--- Set a property in the note at `path` and save it (through its buffer when it is open).
+local function write_property(path, key, value, as_list)
+	local buf = vim.fn.bufnr(path)
+	if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) then
+		local lines = with_property(vim.api.nvim_buf_get_lines(buf, 0, -1, false), key, value, as_list)
+		vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+		vim.api.nvim_buf_call(buf, function()
+			vim.cmd("silent update")
+		end)
+	else
+		local text = util.read(path) or ""
+		local lines = with_property(vim.split(text, "\n", { plain = true }), key, value, as_list)
+		util.write(path, table.concat(lines, "\n"))
+	end
+	index.update(path)
+end
+
+--- Ask which property of `item` to change (when there's a choice) and its new value.
+local function edit_row(item, cols, back)
+	local function current(field)
+		local v = item.entry.fm and item.entry.fm[field]
+		if type(v) == "table" then
+			return table.concat(vim.tbl_map(tostring, v), ", "), true
+		end
+		return (v == nil or v == vim.NIL) and "" or tostring(v), false
+	end
+	local function ask(col)
+		local default, is_list = current(col.field)
+		vim.ui.input({ prompt = col.field .. " · " .. item.entry.name .. (is_list and " (comma-separated)" or ""), default = default }, function(value)
+			if value ~= nil and vim.trim(value) ~= default then
+				write_property(item.entry.path, col.field, vim.trim(value), is_list)
+			end
+			back()
+		end)
+	end
+	if #cols == 1 then
+		return ask(cols[1])
+	end
+	vim.ui.select(cols, {
+		prompt = "Change which property of " .. item.entry.name .. "?",
+		format_item = function(col)
+			return col.field .. "   " .. item.values[col.field]
+		end,
+	}, function(col)
+		if col then
+			ask(col)
+		else
+			back()
+		end
+	end)
+end
+
+--- The rows of a TABLE result with their values; <CR> opens a row's note, <C-e> edits it.
+local function pick_table(result, cols, at)
+	local buf, items = vim.api.nvim_get_current_buf(), {}
+	for _, row in ipairs(result.rows) do
+		if row.entry then
+			local values = {}
+			for _, col in ipairs(cols) do
+				values[col.field] = text_of(row.cells[col.index] or X.NULL)
+			end
+			local text = row.entry.name .. " " .. table.concat(vim.tbl_values(values), " ")
+			items[#items + 1] = { text = text, file = row.entry.path, entry = row.entry, values = values }
+		end
+	end
+	if #items == 0 then
+		return false
+	end
+	Snacks.picker.pick({
+		title = "Query results  ·  Enter open  ·  Ctrl-e change a value",
+		items = items,
+		format = function(item)
+			local out = { { item.entry.name, "NotesLink" } }
+			for _, col in ipairs(cols) do
+				local v = item.values[col.field]
+				out[#out + 1] = { "   " .. col.name .. " ", "NotesMuted" }
+				out[#out + 1] = { v, v == "—" and "NotesMuted" or "NotesText" }
+			end
+			return out
+		end,
+		preview = "file",
+		on_show = function(picker)
+			if at and at > 1 then
+				picker.list:move(at, true)
+			end
+		end,
+		confirm = function(picker, item)
+			picker:close()
+			if item then
+				vim.schedule(function()
+					vault.open(item.file)
+				end)
+			end
+		end,
+		actions = {
+			edit_value = function(picker, item)
+				local idx = item and item.idx -- its place in the whole list, not the filtered one
+				picker:close()
+				if not item then
+					return
+				end
+				vim.schedule(function()
+					edit_row(item, cols, function()
+						vim.schedule(function()
+							if vim.api.nvim_buf_is_valid(buf) then
+								M.refresh(buf)
+								M.pick(idx) -- back to the list, on the same row
+							end
+						end)
+					end)
+				end)
+			end,
+		},
+		win = {
+			input = { keys = { ["<C-e>"] = { "edit_value", mode = { "i", "n" } } } },
+			list = { keys = { ["e"] = "edit_value", ["<C-e>"] = "edit_value" } },
+		},
+	})
+	return true
+end
+
+--- List the results of the block under the cursor (`at`: start on that row).
+function M.pick(at)
 	local block = M.current()
 	if not block then
 		return false
@@ -407,6 +589,12 @@ function M.pick()
 	if result.error then
 		util.notify(result.error, "error")
 		return true
+	end
+	if result.type == "table" then
+		local cols = property_columns(result)
+		if #cols > 0 and pick_table(result, cols, at) then
+			return true
+		end
 	end
 	if result.type == "task" then
 		local rows = {}

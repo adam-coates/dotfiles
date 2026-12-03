@@ -134,6 +134,7 @@ function M.parse(text)
 		local from = p.pos
 		local column = { expr = p:expr() }
 		column.name = source(p, from)
+		column.field = column.name -- what it shows, even when AS renames the column
 		if p:is("name", "as") then
 			p:next()
 			local name = p:next()
@@ -337,7 +338,7 @@ function M.run(q, this)
 		result.headers[1] = { name = grouped and "Group" or "File" }
 	end
 	for _, column in ipairs(q.columns) do
-		table.insert(result.headers, { name = column.name })
+		table.insert(result.headers, { name = column.name, field = column.field })
 	end
 	for _, row in ipairs(rows) do
 		local cells = {}
