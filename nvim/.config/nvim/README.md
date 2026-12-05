@@ -32,6 +32,7 @@ NOTES_VAULT=~/Nextcloud/Notes nvim
 | **Sidebar** | Calendar, outline, backlinks, unlinked mentions, outgoing links, tags, properties | `panel.lua`, `calendar.lua` |
 | **Journal** | Daily, weekly, monthly, yearly notes; calendar; dates in plain words | `periodic.lua`, `date.lua` |
 | | Quick capture from anywhere (`:Capture`) | `capture.lua` |
+| | Web clips from the browser (Obsidian Web Clipper) into the inbox, shown here | `~/scripts/notes-tools/notes-clip`, `clip.lua` |
 | **Tasks** | Obsidian Tasks format, dates, priorities, recurrence | `tasks.lua` |
 | | Agenda, task queries (```` ```tasks ````) | `agenda.lua`, `query/tasksq.lua`, `blocks.lua` |
 | | Todoist in the agenda, calendar, ```` ```todoist ```` blocks; Quick Add; sending a task from a note | `todoist.lua` (API v1) |
@@ -111,6 +112,7 @@ snippets/              markdown snippets
 - A vault that is a git repository (yours: `github.com/adam-coates/notes`) syncs when Neovim starts, every 5 minutes, and when it quits, and on `<Space>gs`; `sync` in the settings turns any of that off. Only notes are saved before a commit, never other files. A failed pull is undone, which leaves the vault as it was, and a push the remote refuses waits for the next sync.
 - The graph and canvas pages are served from Neovim on 127.0.0.1 behind a random token that changes every session, and only answer requests addressed to localhost. The canvas page can only write `.svg` files inside the vault.
 - The Todoist token is read from `$TODOIST_API_TOKEN` or a file in this config's data folder with mode 600, and handed to curl on stdin, never on its command line.
+- Web clips: Obsidian Web Clipper opens an `obsidian://new` link, and `notes-clip` (registered for those links by `notes-clip --install`, which `install.sh` runs) writes the note from the clipboard into the vault. It only writes `.md` files inside the vault, never in hidden folders like `.git`, and doesn't replace a note unless the link says so. Any web page can open such a link, which is why Chrome asks first. The template is `999-extra/Web Clipper template.json` in the vault, for importing into the clipper on any device.
 - Canvases and pasted images are embedded with their folder (`![[Canvas/Map.svg]]`), so the link stays unambiguous when two folders hold files of the same name.
 
 ## Going back

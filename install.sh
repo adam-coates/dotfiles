@@ -134,6 +134,11 @@ if command -v omarchy-theme-refresh >/dev/null 2>&1; then
   echo "Refreshed Omarchy theme"
 fi
 
+# obsidian:// links, which Obsidian Web Clipper opens, save the clip into ~/notes.
+if command -v xdg-mime >/dev/null 2>&1 && [[ -x "$HOME/scripts/notes-tools/notes-clip" ]]; then
+  "$HOME/scripts/notes-tools/notes-clip" --install
+fi
+
 [[ -d "$BACKUP_DIR" ]] && echo "Replaced files were backed up to $BACKUP_DIR"
 
 if ((${#failed[@]})); then

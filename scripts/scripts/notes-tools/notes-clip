@@ -1,0 +1,234 @@
+#!/usr/bin/env python3
+"""notes-clip: save Obsidian Web Clipper clips into the notes vault.
+
+The clipper hands a clip to Obsidian by opening a link like
+
+  obsidian://new?file=00%20-%20Inbox%2FPage%20title&clipboard
+
+with the note's text on the clipboard (or in a content= parameter, in the
+clipper's legacy mode). This script is registered as the program for
+obsidian:// links, so the clip is written into the vault as a markdown file
+and, when Neovim has the vault open, shown there. Obsidian isn't needed.
+
+  notes-clip 'obsidian://new?...'   save a clip (what the browser runs)
+  notes-clip --install              make this the program for obsidian:// links
+
+Link parameters, as Obsidian reads them:
+  file       folder/name of the note in the vault (.md is added)
+  vault      the vault's name: ~/<name> when that's a vault, else ~/notes
+  clipboard  take the text from the clipboard; content= is only a fallback
+  content    the text
+  append / prepend   add to the note if it exists (prepend goes after the
+                     properties); otherwise make it
+  overwrite  replace the note if it exists; without it, a second clip with
+             the same name becomes "Name 1.md"
+  silent     save without showing it in Neovim
+
+$NOTES_VAULT overrides the vault, as in Neovim. $NOTES_CLIP_NVIM names the
+Neovim servers to try (colon-separated sockets) instead of every running one.
+"""
+import glob
+import json
+import os
+import subprocess
+import sys
+from urllib.parse import parse_qsl, urlsplit
+
+HOME = os.path.expanduser("~")
+DEFAULT_VAULT = os.path.join(HOME, "notes")
+
+
+def notify(title, body="", error=False):
+    args = ["notify-send", "-a", "Notes", title, body]
+    if error:
+        args[1:1] = ["-u", "critical"]
+    try:
+        subprocess.run(args, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    print(f"{title}: {body}" if body else title, file=sys.stderr if error else sys.stdout)
+
+
+def vault_path(name):
+    if os.environ.get("NOTES_VAULT"):
+        return os.path.realpath(os.path.expanduser(os.environ["NOTES_VAULT"]))
+    if name and "/" not in name and not name.startswith("."):
+        candidate = os.path.join(HOME, name)
+        if os.path.isdir(os.path.join(candidate, ".obsidian")):
+            return os.path.realpath(candidate)
+    return os.path.realpath(DEFAULT_VAULT)
+
+
+def note_path(vault, file):
+    """The note's absolute path, or None when `file` would leave the vault."""
+    parts = [p for p in file.replace("\\", "/").split("/") if p not in ("", ".")]
+    if not parts or any(p == ".." or p.startswith(".") for p in parts):
+        return None  # outside the vault, or .git/.obsidian
+    if not parts[-1].lower().endswith(".md"):
+        parts[-1] += ".md"
+    path = os.path.realpath(os.path.join(vault, *parts))
+    return path if path.startswith(vault + os.sep) else None
+
+
+def free_name(path):
+    """Name 1.md, Name 2.md, ... like Obsidian, when Name.md is taken."""
+    stem = path[:-3]
+    n = 1
+    while os.path.exists(path):
+        path = f"{stem} {n}.md"
+        n += 1
+    return path
+
+
+def clipboard():
+    try:
+        out = subprocess.run(["wl-paste", "--no-newline", "--type", "text/plain"],
+                             capture_output=True, timeout=5)
+        return out.stdout.decode("utf-8") if out.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired, UnicodeDecodeError):
+        return None
+
+
+def after_properties(text):
+    """Where the body starts: after the --- properties block, if any."""
+    if text.startswith("---\n"):
+        end = text.find("\n---\n", 3)
+        if end != -1:
+            return end + 5
+    return 0
+
+
+def save(path, content, mode):
+    content = content if content.endswith("\n") else content + "\n"
+    existing = None
+    if os.path.exists(path):
+        if mode in ("append", "prepend"):
+            with open(path, encoding="utf-8") as fh:
+                existing = fh.read()
+        elif mode != "overwrite":
+            path = free_name(path)
+    if existing is not None:
+        if mode == "append":
+            sep = "" if existing.endswith("\n\n") or not existing else ("\n" if existing.endswith("\n") else "\n\n")
+            content = existing + sep + content
+        else:
+            at = after_properties(existing)
+            content = existing[:at] + content + "\n" + existing[at:]
+    else:
+        at = after_properties(content)  # a blank line after the properties, like your notes
+        if at and not content[at:].startswith("\n"):
+            content = content[:at] + "\n" + content[at:]
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(content)
+    return path
+
+
+# Neovim ------------------------------------------------------------------------
+
+def servers():
+    if "NOTES_CLIP_NVIM" in os.environ:
+        return [s for s in os.environ["NOTES_CLIP_NVIM"].split(":") if s]
+    run = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+    return sorted(glob.glob(os.path.join(run, "nvim.*.0")), key=os.path.getmtime, reverse=True)
+
+
+def vim_string(s):
+    return "'" + s.replace("'", "''") + "'"
+
+
+def show_in_neovim(path):
+    """Ask each running Neovim to show the note. Returns the socket that did."""
+    expr = "luaeval('require(\"notes.clip\").show(_A)', " + vim_string(path) + ")"
+    for sock in servers():
+        try:
+            out = subprocess.run(["nvim", "--server", sock, "--remote-expr", expr],
+                                 capture_output=True, text=True, timeout=3)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        answer = out.stdout.strip()
+        if answer == "opened":
+            return sock
+        if answer == "busy":
+            return None  # it has the vault, but you're in the middle of something
+    return None
+
+
+def focus_window(sock):
+    """Bring the terminal that runs this Neovim to the front (Hyprland)."""
+    try:
+        pid = int(os.path.basename(sock).split(".")[1])
+        clients = json.loads(subprocess.run(["hyprctl", "clients", "-j"], capture_output=True,
+                                            text=True, timeout=3).stdout)
+    except (ValueError, IndexError, OSError, subprocess.TimeoutExpired, json.JSONDecodeError):
+        return
+    # A terminal with several windows (Ghostty runs one process for all of them)
+    # can't say which one has Neovim: take the one you used last.
+    windows = {}
+    for c in sorted(clients, key=lambda c: c.get("focusHistoryID", 99), reverse=True):
+        windows[c.get("pid")] = c.get("address")
+    while pid > 1:
+        if pid in windows:
+            subprocess.run(["hyprctl", "dispatch", "focuswindow", "address:" + windows[pid]],
+                           capture_output=True, timeout=3)
+            return
+        try:
+            with open(f"/proc/{pid}/stat") as fh:
+                pid = int(fh.read().rsplit(")", 1)[1].split()[1])  # the parent
+        except (OSError, ValueError, IndexError):
+            return
+
+
+# Main ------------------------------------------------------------------------------
+
+def install():
+    apps = os.path.join(os.environ.get("XDG_DATA_HOME", os.path.join(HOME, ".local/share")), "applications")
+    os.makedirs(apps, exist_ok=True)
+    desktop = os.path.join(apps, "notes-clip.desktop")
+    me = os.path.abspath(__file__)
+    if any(c.isspace() for c in me):
+        sys.exit(f"xdg-open can't run a program whose path has spaces: {me}")
+    with open(desktop, "w") as fh:
+        fh.write("[Desktop Entry]\nType=Application\nName=Notes clipper\n"
+                 "Comment=Save Obsidian Web Clipper clips into the notes vault\n"
+                 f"Exec={me} %u\nNoDisplay=true\nMimeType=x-scheme-handler/obsidian;\n")
+    subprocess.run(["xdg-mime", "default", "notes-clip.desktop", "x-scheme-handler/obsidian"], check=True)
+    subprocess.run(["update-desktop-database", apps], capture_output=True)
+    print(f"obsidian:// links now go to {me}")
+
+
+def main():
+    if len(sys.argv) == 2 and sys.argv[1] == "--install":
+        return install()
+    if len(sys.argv) != 2 or not sys.argv[1].startswith("obsidian:"):
+        sys.exit(__doc__)
+    url = urlsplit(sys.argv[1])
+    action = (url.netloc or url.path).strip("/")
+    params = dict(parse_qsl(url.query, keep_blank_values=True))
+    if action != "new":
+        return notify("Not saved", f"obsidian://{action} links aren't handled; only clips (obsidian://new)", True)
+
+    vault = vault_path(params.get("vault"))
+    path = note_path(vault, params.get("file", ""))
+    if not path:
+        return notify("Clip not saved", f"“{params.get('file', '')}” isn't a note path inside {vault}", True)
+    content = clipboard() if "clipboard" in params else None
+    if not content:
+        content = params.get("content")
+    if not content:
+        return notify("Clip not saved", "It arrived without any text", True)
+
+    mode = next((m for m in ("append", "prepend", "overwrite") if params.get(m) == "true"), "create")
+    path = save(path, content, mode)
+    rel = os.path.relpath(path, vault)
+    folder, name = os.path.dirname(rel) or os.path.basename(vault), os.path.basename(rel)[:-3]
+    verb = {"append": "Added to", "prepend": "Added to"}.get(mode, "Clipped")
+
+    sock = None if params.get("silent") == "true" else show_in_neovim(path)
+    if sock:
+        focus_window(sock)
+    notify(f"{verb} {folder}", name)
+
+
+if __name__ == "__main__":
+    main()
