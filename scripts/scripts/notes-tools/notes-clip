@@ -24,18 +24,23 @@ Link parameters, as Obsidian reads them:
              the same name becomes "Name 1.md"
   silent     save without showing it in Neovim
 
+A new note's author property is a list only when there are several authors;
+one author goes on one line (the clipper always writes a list).
+
 $NOTES_VAULT overrides the vault, as in Neovim. $NOTES_CLIP_NVIM names the
 Neovim servers to try (colon-separated sockets) instead of every running one.
 """
 import glob
 import json
 import os
+import re
 import subprocess
 import sys
 from urllib.parse import parse_qsl, urlsplit
 
 HOME = os.path.expanduser("~")
 DEFAULT_VAULT = os.path.join(HOME, "notes")
+ONE_LINE = ("author",)  # a list only when there's more than one
 
 
 def notify(title, body="", error=False):
@@ -98,6 +103,15 @@ def after_properties(text):
     return 0
 
 
+def single_values(text):
+    """author:\n  - "Name" becomes author: "Name"; several authors stay a list."""
+    end = after_properties(text)
+    head = text[:end]
+    for key in ONE_LINE:
+        head = re.sub(rf"^({re.escape(key)}):\n[ \t]+- (.*)\n(?![ \t]+- )", r"\1: \2\n", head, flags=re.M)
+    return head + text[end:]
+
+
 def save(path, content, mode):
     content = content if content.endswith("\n") else content + "\n"
     existing = None
@@ -115,6 +129,7 @@ def save(path, content, mode):
             at = after_properties(existing)
             content = existing[:at] + content + "\n" + existing[at:]
     else:
+        content = single_values(content)
         at = after_properties(content)  # a blank line after the properties, like your notes
         if at and not content[at:].startswith("\n"):
             content = content[:at] + "\n" + content[at:]
