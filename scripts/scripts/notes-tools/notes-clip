@@ -27,20 +27,39 @@ Link parameters, as Obsidian reads them:
 A new note's author property is a list only when there are several authors;
 one author goes on one line (the clipper always writes a list).
 
+Images stay as web links. With SAVE_IMAGES = True they're copied into the
+attachments folder (Obsidian's setting, else ATTACHMENTS) as <note-name>-1.png,
+..., and embedded as ![[999-extra/Attachments/<note-name>-1.png]], like pasted
+images; anything that can't be fetched in time, isn't an image, or is bigger
+than MAX_IMAGE keeps its web link.
+
 $NOTES_VAULT overrides the vault, as in Neovim. $NOTES_CLIP_NVIM names the
 Neovim servers to try (colon-separated sockets) instead of every running one.
 """
+import base64
+import binascii
+import concurrent.futures
 import glob
+import hashlib
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
-from urllib.parse import parse_qsl, urlsplit
+import urllib.request
+from urllib.parse import parse_qsl, urljoin, urlsplit
 
 HOME = os.path.expanduser("~")
 DEFAULT_VAULT = os.path.join(HOME, "notes")
 ONE_LINE = ("author",)  # a list only when there's more than one
+SAVE_IMAGES = False  # download a clip's images instead of linking to them
+ATTACHMENTS = "999-extra/Attachments"
+MAX_IMAGE = 10 * 1024 * 1024  # bytes; bigger images stay on the web
+MAX_IMAGES = 50  # per clip
+IMAGE_TIMEOUT = 15  # seconds for one image
+IMAGES_DEADLINE = 30  # seconds for all of them
+USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 
 
 def notify(title, body="", error=False):
@@ -112,15 +131,172 @@ def single_values(text):
     return head + text[end:]
 
 
-def save(path, content, mode):
-    content = content if content.endswith("\n") else content + "\n"
-    existing = None
+# Images ----------------------------------------------------------------------------
+
+# ![alt](url "title"), also inside a link: [![alt](url)](link)
+IMAGE = re.compile(r"""(\[)?!\[([^\]\n]*)\]\(\s*<?((?:[^()\s<>]|\([^()\s]*\))+)>?(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)"""
+                   r"""(?(1)\]\([^)\s]*(?:\s+"[^"\n]*")?\))""")
+
+
+def attachments_folder(vault):
+    """Obsidian's attachment folder setting, else ATTACHMENTS."""
+    try:
+        with open(os.path.join(vault, ".obsidian", "app.json"), encoding="utf-8") as fh:
+            folder = (json.load(fh).get("attachmentFolderPath") or "").strip("/")
+    except (OSError, ValueError, AttributeError):
+        folder = ""
+    return folder if folder and not folder.startswith(".") else ATTACHMENTS
+
+
+def image_type(data):
+    """The file extension for these bytes, or None when they aren't an image."""
+    head = data[:16]
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if head.startswith(b"\xff\xd8\xff"):
+        return "jpg"
+    if head[:6] in (b"GIF87a", b"GIF89a"):
+        return "gif"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "webp"
+    if head[4:8] == b"ftyp" and head[8:12] in (b"avif", b"avis"):
+        return "avif"
+    start = data[:4096].lstrip().lower()
+    if start.startswith(b"<svg") or (start.startswith((b"<?xml", b"<!--", b"<!doctype svg")) and b"<svg" in start):
+        return "svg"
+    return None
+
+
+def download(url, referer):
+    """(bytes, extension) for an image URL or data: URI, or None."""
+    try:
+        if url.startswith("data:"):
+            meta, _, payload = url.partition(",")
+            if not meta.startswith("data:image/") or not meta.endswith(";base64"):
+                return None
+            data = base64.b64decode(payload, validate=False)
+        else:
+            req = urllib.request.Request(url, headers={
+                "User-Agent": USER_AGENT, "Referer": referer,
+                "Accept": "image/png,image/jpeg,image/gif,image/webp;q=0.9,image/svg+xml,image/*;q=0.5"})
+            with urllib.request.urlopen(req, timeout=IMAGE_TIMEOUT) as res:
+                if int(res.headers.get("Content-Length") or 0) > MAX_IMAGE:
+                    return None
+                data = res.read(MAX_IMAGE + 1)
+    except (OSError, ValueError, binascii.Error):
+        return None
+    ext = image_type(data)
+    if not ext or len(data) > MAX_IMAGE or pixel(data, ext):
+        return None
+    return data, ext
+
+
+def pixel(data, ext):
+    """A 1x1 or 2x2 tracking image."""
+    try:
+        if ext == "png":
+            w, h = struct.unpack(">II", data[16:24])
+        elif ext == "gif":
+            w, h = struct.unpack("<HH", data[6:10])
+        else:
+            return False
+    except struct.error:
+        return False
+    return w <= 2 and h <= 2
+
+
+def slug(name):
+    s = re.sub(r"[^\w]+", "-", name.lower()).strip("-_")
+    return s[:60].rstrip("-_") or "clip"
+
+
+def body_chunks(text):
+    """The text in pieces, each (is_code, piece): fenced code is left alone."""
+    chunks, fence, buf, code = [], None, [], False
+    for line in text.splitlines(keepends=True):
+        m = re.match(r" {0,3}(`{3,}|~{3,})", line)
+        if m and (fence is None or (m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence)
+                                    and not line.strip()[len(m.group(1)):].strip())):
+            if fence is None:
+                chunks.append((False, "".join(buf)))
+                buf, fence = [line], m.group(1)
+                continue
+            buf.append(line)
+            chunks.append((True, "".join(buf)))
+            buf, fence = [], None
+            continue
+        buf.append(line)
+    chunks.append((fence is not None, "".join(buf)))
+    return chunks
+
+
+def save_images(text, vault, note):
+    """Copy the clip's images into the attachments folder and embed the copies,
+    ![[folder/name.png]] like pasted images. Returns (text, saved, kept): images
+    that can't be fetched, aren't images or are too big keep their web link."""
+    props = text[:after_properties(text)]
+    m = re.search(r'^source:[ \t]*"?([^"\n]*?)"?[ \t]*$', props, re.M)
+    base = m.group(1) if m else ""
+    chunks = body_chunks(text[len(props):])
+    wanted = []
+    for code, piece in chunks:
+        for m in ([] if code else IMAGE.finditer(piece)):
+            url = m.group(3) if m.group(3).startswith("data:") else urljoin(base, m.group(3))
+            if url not in wanted and url.startswith(("http://", "https://", "data:image/")):
+                wanted.append(url)
+    wanted = wanted[:MAX_IMAGES]
+    if not wanted:
+        return text, 0, 0
+
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=6)
+    jobs = {url: pool.submit(download, url, base) for url in wanted}
+    concurrent.futures.wait(jobs.values(), timeout=IMAGES_DEADLINE)
+    pool.shutdown(wait=False, cancel_futures=True)
+
+    folder = attachments_folder(vault)
+    os.makedirs(os.path.join(vault, folder), exist_ok=True)
+    stem, n, embeds, same = slug(os.path.basename(note)[:-3]), 1, {}, {}
+    for url in wanted:
+        job = jobs[url]
+        got = job.result() if job.done() and not job.cancelled() else None
+        if not got:
+            continue
+        data, ext = got
+        digest = hashlib.sha256(data).hexdigest()
+        if digest in same:  # the same picture under another address
+            embeds[url] = same[digest]
+            continue
+        while True:
+            name = f"{stem}-{n}.{ext}"
+            n += 1
+            if not os.path.exists(os.path.join(vault, folder, name)):
+                break
+        with open(os.path.join(vault, folder, name), "wb") as fh:
+            fh.write(data)
+        embeds[url] = same[digest] = f"![[{folder}/{name}]]"
+
+    def swap(m):
+        url = m.group(3) if m.group(3).startswith("data:") else urljoin(base, m.group(3))
+        return embeds.get(url, m.group(0))
+    body = "".join(piece if code else IMAGE.sub(swap, piece) for code, piece in chunks)
+    return props + body, len(set(embeds.values())), len(wanted) - len(embeds)
+
+
+# Saving ------------------------------------------------------------------------------
+
+def destination(path, mode):
+    """Where the clip goes, and the note's text when it's added to one."""
     if os.path.exists(path):
         if mode in ("append", "prepend"):
             with open(path, encoding="utf-8") as fh:
-                existing = fh.read()
-        elif mode != "overwrite":
-            path = free_name(path)
+                return path, fh.read()
+        if mode != "overwrite":
+            return free_name(path), None
+    return path, None
+
+
+def save(path, content, mode, existing):
+    content = content if content.endswith("\n") else content + "\n"
     if existing is not None:
         if mode == "append":
             sep = "" if existing.endswith("\n\n") or not existing else ("\n" if existing.endswith("\n") else "\n\n")
@@ -234,10 +410,14 @@ def main():
         return notify("Clip not saved", "It arrived without any text", True)
 
     mode = next((m for m in ("append", "prepend", "overwrite") if params.get(m) == "true"), "create")
-    path = save(path, content, mode)
+    path, existing = destination(path, mode)
+    content, saved, kept = save_images(content, vault, path) if SAVE_IMAGES else (content, 0, 0)
+    save(path, content, mode, existing)
     rel = os.path.relpath(path, vault)
     folder, name = os.path.dirname(rel) or os.path.basename(vault), os.path.basename(rel)[:-3]
-    verb = {"append": "Added to", "prepend": "Added to"}.get(mode, "Clipped")
+    verb = "Added to" if existing is not None else "Clipped"
+    if saved or kept:
+        name += f" · {saved} image{'s' * (saved != 1)} saved" + (f", {kept} left as web links" if kept else "")
 
     sock = None if params.get("silent") == "true" else show_in_neovim(path)
     if sock:
