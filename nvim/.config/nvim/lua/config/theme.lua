@@ -144,6 +144,29 @@ local function find_setup(name, path)
 end
 
 local function configure(spec, theme)
+	-- Load what the colorscheme needs first (Hackerman's colors call require("aether")).
+	-- An installed copy under a slightly different name ("aether" for
+	-- bjarneo/aether.nvim) counts, so this never clones a second one.
+	local function bare(name)
+		return (name:gsub("%.nvim$", ""):gsub("%-nvim$", ""))
+	end
+	for _, dep in ipairs(spec.dependencies or {}) do
+		dep = type(dep) == "string" and { dep } or dep
+		if type(dep) == "table" and type(dep[1]) == "string" then
+			local dep_pack = pack_spec(dep)
+			local installed
+			for _, plugin in ipairs(vim.pack.get()) do
+				if bare(plugin.spec.name) == bare(dep_pack.name) then
+					installed = plugin.spec.name
+				end
+			end
+			if installed then
+				vim.cmd.packadd(installed)
+			else
+				vim.pack.add({ dep_pack }, { confirm = false, load = true })
+			end
+		end
+	end
 	local pack = pack_spec(spec)
 	vim.pack.add({ pack }, { confirm = false, load = true })
 	local path = vim.pack.get({ pack.name })[1].path
