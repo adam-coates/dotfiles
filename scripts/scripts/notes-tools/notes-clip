@@ -282,6 +282,34 @@ def save_images(text, vault, note):
     return props + body, len(set(embeds.values())), len(wanted) - len(embeds)
 
 
+# ](target) of a link or image; the target may hold one level of brackets
+TARGET = re.compile(r"\]\(\s*(<?)((?:[^()\s<>]|\([^()\s]*\))+)")
+
+
+def absolute_links(text):
+    """Links and images given relative to the page (/pr.jpg, posts/x/) get the
+    site in front, from the source property, so they open from the vault.
+    Clipping a selection leaves them relative."""
+    props = text[:after_properties(text)]
+    m = re.search(r'^source:[ \t]*"?([^"\n]*?)"?[ \t]*$', props, re.M)
+    base = m.group(1) if m else ""
+    if not base.startswith(("http://", "https://")):
+        return text
+
+    def fix(m):
+        url = m.group(2)
+        if url.startswith("#") or re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:", url):
+            return m.group(0)  # an anchor, or already has a scheme (https:, mailto:, data:)
+        return m.group(0)[:m.start(2) - m.start(0)] + urljoin(base, url)
+
+    def outside_inline_code(piece):
+        parts = re.split(r"(`+[^`\n]*?`+)", piece)
+        return "".join(p if i % 2 else TARGET.sub(fix, p) for i, p in enumerate(parts))
+
+    body = "".join(piece if code else outside_inline_code(piece) for code, piece in body_chunks(text[len(props):]))
+    return props + body
+
+
 # Saving ------------------------------------------------------------------------------
 
 def destination(path, mode):
@@ -411,6 +439,7 @@ def main():
 
     mode = next((m for m in ("append", "prepend", "overwrite") if params.get(m) == "true"), "create")
     path, existing = destination(path, mode)
+    content = absolute_links(content)
     content, saved, kept = save_images(content, vault, path) if SAVE_IMAGES else (content, 0, 0)
     save(path, content, mode, existing)
     rel = os.path.relpath(path, vault)
