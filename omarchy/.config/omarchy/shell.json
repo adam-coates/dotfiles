@@ -73,6 +73,9 @@
           "id": "omarchy.bluetooth"
         },
         {
+          "id": "omarchy.mv7plus"
+        },
+        {
           "id": "omarchy.audio"
         },
         {
@@ -92,6 +95,9 @@
       ]
     },
     "position": "top"
+  },
+  "dock": {
+    "visibility": "off"
   },
   "idle": {
     "lock": 300,
