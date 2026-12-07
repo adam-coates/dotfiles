@@ -66,7 +66,6 @@ To wrap text in a snippet: select it, `Ctrl-s`, type the trigger (`b`, `quote`, 
 | `nb`  | bookmark                | `ny`  | copy a link to it       |
 | `nx`  | random note             | `na`  | new person              |
 | `nf`  | file this note where its location says | `nF` | file the inbox notes the same way |
-| `nw`  | new project (its own folder, a hub note) | `nW` | Projects: status, next steps, deadlines |
 
 ### d: daily and calendar
 

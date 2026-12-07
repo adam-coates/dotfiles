@@ -61,14 +61,6 @@ end
 substitutions.aliases = function(ctx)
 	return require("notes.util").yaml_tags(ctx and ctx.partial_note and ctx.partial_note.aliases or {})
 end
--- {{type}} and {{status}}: a project's, filled in by <leader>nw; from the
--- template picker it starts as an idea.
-substitutions.type = function()
-	return ""
-end
-substitutions.status = function()
-	return "idea"
-end
 substitutions.title_yaml = function(ctx)
 	local note = ctx and ctx.partial_note
 	return require("notes.util").yaml_scalar(note and (note.title or note.id) or "")

@@ -26,7 +26,6 @@ M.vaults = {
 			boards = "999-extra/Boards",
 			literature = "01 - Library/Literature Notes",
 			people = "05 - People",
-			projects = "02 - Writing", -- each project gets a folder here, with a hub note
 			export = "999-extra/Export",
 		},
 		templates = { weekly = "weekly review" },
@@ -51,7 +50,6 @@ M.folders = {
 	boards = "Boards",
 	literature = "Literature",
 	people = "People",
-	projects = "Projects", -- a folder per project, each with a hub note of the same name
 	export = "Export",
 }
 
@@ -66,7 +64,6 @@ M.templates = {
 	literature = "literature",
 	board = "board",
 	person = "person",
-	project = "project",
 }
 
 -- Dates ------------------------------------------------------------------------

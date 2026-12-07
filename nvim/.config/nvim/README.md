@@ -37,7 +37,6 @@ NOTES_VAULT=~/Nextcloud/Notes nvim
 | | Agenda, task queries (```` ```tasks ````) | `agenda.lua`, `query/tasksq.lua`, `blocks.lua` |
 | | Todoist in the agenda, calendar, ```` ```todoist ```` blocks; Quick Add; sending a task from a note | `todoist.lua` (API v1) |
 | | Kanban boards (Obsidian Kanban format) | `kanban.lua` |
-| **Projects** | A hub note per project (`<Space>nw`) with type, status, next step and deadline; a Projects note (`<Space>nW`) and a weekly review section list them | `location.lua`, `Templates/project.md`, `02 - Writing/Projects.md` |
 | **Queries** | Dataview: LIST, TABLE, TASK, FROM, WHERE, SORT, GROUP BY, FLATTEN, inline `= expr` | `query/dql.lua`, `query/expr.lua` |
 | **Canvas** | Excalidraw drawings, mind maps from lists, boards of note cards, shown inline as images | `canvas.lua`, `assets/canvas.html` + Excalidraw |
 | **Graph** | Live graph in the browser that follows you and opens notes on click | `graph.lua`, `assets/graph.html` |
