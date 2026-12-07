@@ -157,6 +157,50 @@ function M.new_person()
 	end)
 end
 
+--- A project: a hub note in its own folder in the projects folder, with its
+--- type, status, next step and deadline as properties, which the Projects note
+--- lists. It asks the name, the kind of project and whether it's started yet.
+function M.new_project()
+	util.input({ prompt = "Project name" }, function(name)
+		name = vim.trim(name or "")
+		if name == "" then
+			return
+		end
+		vim.ui.select({ "grant", "paper", "study", "supervision", "other" }, { prompt = "What kind of project?" }, function(kind)
+			if not kind then
+				return
+			end
+			vim.ui.select({ "idea", "active" }, { prompt = "Started yet?", format_item = function(s)
+				return s == "idea" and "idea: not yet, still thinking about it" or "active: working on it"
+			end }, function(status)
+				if not status then
+					return
+				end
+				local folder = settings.folders.projects .. "/" .. util.filename(name)
+				local path = vault.abs(folder) .. "/" .. util.filename(name) .. ".md"
+				if vim.uv.fs_stat(path) then
+					util.notify("There is already a project called " .. name, "warn")
+					return vault.open(path)
+				end
+				vim.fn.mkdir(vim.fs.dirname(path), "p")
+				vault.create(path, {
+					template = "project",
+					vars = { title = name, location = folder, type = kind == "other" and "" or kind, status = status },
+				})
+			end)
+		end)
+	end)
+end
+
+--- The Projects note: every project with its status, next step and deadline.
+function M.open_projects()
+	local path = vault.abs(settings.folders.projects) .. "/Projects.md"
+	if not vim.uv.fs_stat(path) then
+		return util.notify("There's no Projects note in " .. settings.folders.projects, "warn")
+	end
+	vault.open(path)
+end
+
 --- Move the note in `buf` (or the file at `path`) to `folder`, and set its
 --- location property when the vault uses them or the note has one.
 function M.move(folder, buf, path)

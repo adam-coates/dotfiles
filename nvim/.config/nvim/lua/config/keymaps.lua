@@ -127,6 +127,8 @@ map("n", "<leader>nm", notes("location", "move_current"), "Move note to a folder
 map("n", "<leader>nf", notes("location", "file_current"), "File this note where its location says")
 map("n", "<leader>nF", notes("location", "file_inbox"), "File the inbox notes where their location says")
 map("n", "<leader>na", notes("location", "new_person"), "New person (people folder)")
+map("n", "<leader>nw", notes("location", "new_project"), "New project (hub note in its own folder)")
+map("n", "<leader>nW", notes("location", "open_projects"), "Projects: status, next steps, deadlines")
 map("n", "<leader>nM", action("merge_note"), "Merge into another note")
 map("n", "<leader>nd", action("delete_note"), "Delete note")
 map("n", "<leader>np", notes("refactor", "ask_property"), "Set a property")
