@@ -141,6 +141,19 @@ M.cards = {
 M.zotero = {
 	database = "~/Zotero/zotero.sqlite",
 	attachments = "~/Nextcloud/zotero",
+	-- What each highlight colour means (lit.adamcoates.at/notes/zotero_color_codes):
+	-- literature notes and :ZoteroAnnotations put annotations under these headings,
+	-- in this order, and the rest under "Other".
+	colors = {
+		{ "#ffd400", "Key Points" }, -- yellow
+		{ "#ff6666", "Background" }, -- red
+		{ "#5fb236", "Hypothesis" }, -- green
+		{ "#2ea8e5", "Methods" }, -- blue
+		{ "#a28ae5", "Results" }, -- purple
+		{ "#e56eee", "Conclusions" }, -- magenta
+		{ "#f19837", "Implications" }, -- orange
+		{ "#aaaaaa", "Further Reading" }, -- grey
+	},
 }
 
 return M

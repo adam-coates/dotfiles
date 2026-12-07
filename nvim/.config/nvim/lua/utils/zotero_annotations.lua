@@ -4,16 +4,14 @@ local zotero = require("zotcite.zotero")
 local seek = require("zotcite.seek")
 local zotcite_config = require("zotcite.config").get_config()
 
-M.color_headings = {
-  ["#ffd400"] = "## Key Points",
-  ["#ff6666"] = "## Background",
-  ["#5fb236"] = "## Hypothesis / Positive",
-  ["#2ea8e5"] = "## Methods / Process",
-  ["#a28ae5"] = "## Results / Data",
-  ["#e56eee"] = "## Conclusions / Questions",
-  ["#f19837"] = "## Implications / ToDo",
-  ["#aaaaaa"] = "## Further Reading / Misc",
-}
+-- The heading for each highlight colour, in order: settings.zotero.colors, the
+-- same as the literature notes use.
+M.color_order = {}
+M.color_headings = {}
+for _, c in ipairs(require("settings").zotero.colors or {}) do
+  table.insert(M.color_order, c[1]:lower())
+  M.color_headings[c[1]:lower()] = "## " .. c[2]
+end
 
 M.config = {
   grouping = "highlight",
@@ -217,10 +215,7 @@ local function display_annotations(annotations, item)
   if #annotations == 0 then
     table.insert(lines, "> No annotations found.")
   elseif M.config.grouping == "highlight" then
-    local color_order = {
-      "#ffd400", "#ff6666", "#5fb236", "#2ea8e5",
-      "#a28ae5", "#e56eee", "#f19837", "#aaaaaa",
-    }
+    local color_order = M.color_order
     local by_color = {}
     local other = {}
 

@@ -111,17 +111,8 @@ local function yaml(text)
 	return '"' .. text:gsub("\\", "\\\\"):gsub('"', '\\"'):gsub("\n", " ") .. '"'
 end
 
---- Headings for the highlight colours, in this order: the same as :ZoteroAnnotations.
-M.colors = {
-	{ "#ffd400", "Key Points" },
-	{ "#ff6666", "Background" },
-	{ "#5fb236", "Hypothesis / Positive" },
-	{ "#2ea8e5", "Methods / Process" },
-	{ "#a28ae5", "Results / Data" },
-	{ "#e56eee", "Conclusions / Questions" },
-	{ "#f19837", "Implications / ToDo" },
-	{ "#aaaaaa", "Further Reading / Misc" },
-}
+--- The heading for each highlight colour, in order: settings.zotero.colors.
+M.colors = settings.zotero.colors or {}
 
 local function headings()
 	local list = vim.tbl_map(function(c)
@@ -129,6 +120,11 @@ local function headings()
 	end, M.colors)
 	list[#list + 1] = "## Other"
 	return list
+end
+
+--- Whether `line` is heading `h`, or an older form of it ("## Hypothesis / Positive").
+local function is_heading(line, h)
+	return line == h or vim.startswith(line, h .. " /")
 end
 
 local function heading(color)
@@ -340,7 +336,7 @@ end
 --- the end of the note.
 local function insert(lines, h, new)
 	for i, line in ipairs(lines) do
-		if line == h then
+		if is_heading(line, h) then
 			local j = i + 1
 			while j <= #lines and not lines[j]:match("^##?%s") and lines[j] ~= "---" do
 				j = j + 1
@@ -354,8 +350,10 @@ local function insert(lines, h, new)
 			return
 		end
 	end
-	local sections = vim.tbl_contains(lines, "## Other") or vim.iter(M.colors):any(function(c)
-		return vim.tbl_contains(lines, "## " .. c[2])
+	local sections = vim.iter(lines):any(function(line)
+		return vim.iter(headings()):any(function(other)
+			return is_heading(line, other)
+		end)
 	end)
 	while #lines > 0 and lines[#lines]:match("^%s*$") do
 		table.remove(lines)
