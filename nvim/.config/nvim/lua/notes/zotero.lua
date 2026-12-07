@@ -111,33 +111,103 @@ local function yaml(text)
 	return '"' .. text:gsub("\\", "\\\\"):gsub('"', '\\"'):gsub("\n", " ") .. '"'
 end
 
---- The note for an item, as text.
-function M.render(item)
-	local annotations = {}
-	local last_page
-	for _, a in ipairs(M.annotations(item.id)) do
-		if a.page and a.page ~= last_page then
-			last_page = a.page
+--- Headings for the highlight colours, in this order: the same as :ZoteroAnnotations.
+M.colors = {
+	{ "#ffd400", "Key Points" },
+	{ "#ff6666", "Background" },
+	{ "#5fb236", "Hypothesis / Positive" },
+	{ "#2ea8e5", "Methods / Process" },
+	{ "#a28ae5", "Results / Data" },
+	{ "#e56eee", "Conclusions / Questions" },
+	{ "#f19837", "Implications / ToDo" },
+	{ "#aaaaaa", "Further Reading / Misc" },
+}
+
+local function headings()
+	local list = vim.tbl_map(function(c)
+		return "## " .. c[2]
+	end, M.colors)
+	list[#list + 1] = "## Other"
+	return list
+end
+
+local function heading(color)
+	color = type(color) == "string" and color:lower() or ""
+	for _, c in ipairs(M.colors) do
+		if c[1] == color then
+			return "## " .. c[2]
 		end
-		local link = ("[p. %s](zotero://open-pdf/library/items/%s?annotation=%s)"):format(a.page or "?", a.pdf, a.key)
-		if type(a.text) == "string" and a.text ~= "" then
-			annotations[#annotations + 1] = "> " .. vim.trim(a.text):gsub("%s*\n%s*", " ") .. " " .. link
-		else
-			annotations[#annotations + 1] = "- " .. link
-		end
-		if type(a.comment) == "string" and a.comment ~= "" then
-			annotations[#annotations + 1] = ""
-			annotations[#annotations + 1] = "- " .. vim.trim(a.comment):gsub("%s*\n%s*", " ")
-		end
-		annotations[#annotations + 1] = ""
 	end
+	return "## Other"
+end
+
+local function filled(value)
+	return type(value) == "string" and vim.trim(value) ~= ""
+end
+
+--- An annotation as :ZoteroAnnotations writes it: your comment in italics, then
+--- the highlighted text quoted, each with its citation and page.
+local function annotation_lines(a, citekey)
+	local cite = (" [@%s, p. %s]"):format(citekey, a.page or "?")
+	local out = {}
+	if filled(a.comment) then
+		for i, line in ipairs(vim.split(vim.trim(a.comment), "\n")) do
+			line = vim.trim(line)
+			if i == 1 then
+				out[#out + 1] = "- *" .. line .. "*" .. cite
+			elseif line ~= "" then
+				out[#out + 1] = "  *" .. line .. "*"
+			end
+		end
+	end
+	if filled(a.text) then
+		out[#out + 1] = "> " .. vim.trim(a.text):gsub("%s*\n%s*", " ") .. cite
+	end
+	return out
+end
+
+--- The annotations under a heading per highlight colour, "---" between them.
+local function annotation_sections(list, citekey)
+	local groups = {}
+	for _, a in ipairs(list) do
+		local h = heading(a.color)
+		groups[h] = groups[h] or {}
+		table.insert(groups[h], a)
+	end
+	local lines = {}
+	for _, h in ipairs(headings()) do
+		if groups[h] then
+			if #lines > 0 then
+				vim.list_extend(lines, { "---", "" })
+			end
+			vim.list_extend(lines, { h, "" })
+			for _, a in ipairs(groups[h]) do
+				vim.list_extend(lines, annotation_lines(a, citekey))
+				lines[#lines + 1] = ""
+			end
+		end
+	end
+	return lines
+end
+
+local NONE = "> No annotations found."
+
+--- The note for an item, as text, laid out like :ZoteroAnnotations.
+function M.render(item)
+	local citekey = item.citekey ~= "" and item.citekey or item.key
+	local annotations = annotation_sections(M.annotations(item.id), citekey)
+	local short = M.short(item):gsub(" (%d%d%d%d)$", ", %1")
 	local vars = {
 		title = item.title,
-		citekey = item.citekey ~= "" and item.citekey or item.key,
+		citekey = citekey,
 		authors = table.concat(item.authors, ", "),
+		author_links = table.concat(vim.tbl_map(function(a)
+			return "[[" .. a .. "]]"
+		end, item.authors), ", "),
 		authors_yaml = #item.authors > 0 and ("\n" .. table.concat(vim.tbl_map(function(a)
 			return "  - " .. yaml(a)
 		end, item.authors), "\n")) or " []",
+		aliases = "\n  - " .. yaml(short),
 		title_yaml = yaml(item.title),
 		venue_yaml = yaml(item.venue),
 		year = item.year,
@@ -145,15 +215,16 @@ function M.render(item)
 		doi = item.doi,
 		url = item.doi ~= "" and ("https://doi.org/" .. item.doi) or item.url,
 		type = item.type,
-		abstract = item.abstract ~= "" and item.abstract or "—",
-		annotations = #annotations > 0 and vim.trim(table.concat(annotations, "\n")) or "*None yet.*",
+		-- quoted line by line, for the abstract callout
+		abstract = item.abstract ~= "" and vim.trim(item.abstract):gsub("\n", "\n> ") or "—",
+		annotations = #annotations > 0 and vim.trim(table.concat(annotations, "\n")) or NONE,
 		zotero = "zotero://select/library/items/" .. item.key,
 		-- where the note goes, for the location property
 		location = vault.rel(vim.fs.dirname(M.path(item))) or require("settings").folders.literature,
 	}
 	local text = require("notes.template").render("literature", vars)
 	if text == "" then
-		text = ("---\ncitekey: %s\nyear: %s\ntags: [literature]\n---\n\n# %s\n\n%s\n\n## Annotations\n\n%s\n"):format(vars.citekey, vars.year, vars.title, vars.authors, vars.annotations)
+		text = ("---\ncitekey: %s\ntags: [literature]\n---\n\n## Annotations: %s\n\n%s\n"):format(vars.citekey, vars.title, vars.annotations)
 	end
 	return text
 end
@@ -254,7 +325,49 @@ function M.render_preview(item)
 	}, "\n")
 end
 
---- Add the annotations made since the note was written to its end.
+--- Whether the note (its text on one line) has the annotation already: its
+--- highlighted text, or its comment's first line, or its Zotero link.
+local function included(flat, a)
+	if a.key and flat:find("annotation=" .. a.key, 1, true) then
+		return true
+	end
+	local probe = filled(a.text) and a.text or vim.split(vim.trim(a.comment or ""), "\n")[1]
+	probe = vim.fn.strcharpart((vim.trim(probe):gsub("%s+", " ")), 0, 60)
+	return probe ~= "" and flat:find(probe, 1, true) ~= nil
+end
+
+--- Put an annotation at the end of its colour's section, or in a new section at
+--- the end of the note.
+local function insert(lines, h, new)
+	for i, line in ipairs(lines) do
+		if line == h then
+			local j = i + 1
+			while j <= #lines and not lines[j]:match("^##?%s") and lines[j] ~= "---" do
+				j = j + 1
+			end
+			while j > i + 1 and lines[j - 1]:match("^%s*$") do
+				j = j - 1
+			end
+			for n, l in ipairs(vim.list_extend({ "" }, new)) do
+				table.insert(lines, j + n - 1, l)
+			end
+			return
+		end
+	end
+	local sections = vim.tbl_contains(lines, "## Other") or vim.iter(M.colors):any(function(c)
+		return vim.tbl_contains(lines, "## " .. c[2])
+	end)
+	while #lines > 0 and lines[#lines]:match("^%s*$") do
+		table.remove(lines)
+	end
+	if sections then
+		vim.list_extend(lines, { "", "---" })
+	end
+	vim.list_extend(lines, { "", h, "" })
+	vim.list_extend(lines, new)
+end
+
+--- Add the annotations made since the note was written, each under its colour's heading.
 function M.update_annotations()
 	local entry = require("notes.index").buffer()
 	local key = entry and entry.fm.citekey
@@ -263,23 +376,28 @@ function M.update_annotations()
 	end
 	for _, item in ipairs(M.items() or {}) do
 		if item.citekey == key or item.key == key then
-			local text = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n")
-			local new = {}
+			local citekey = item.citekey ~= "" and item.citekey or item.key
+			local lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+			local flat = table.concat(lines, " "):gsub("%s+", " ")
+			local added = 0
 			for _, a in ipairs(M.annotations(item.id)) do
-				if not text:find("annotation=" .. a.key, 1, true) then
-					local link = ("[p. %s](zotero://open-pdf/library/items/%s?annotation=%s)"):format(a.page or "?", a.pdf, a.key)
-					new[#new + 1] = ""
-					new[#new + 1] = type(a.text) == "string" and a.text ~= "" and ("> " .. vim.trim(a.text):gsub("%s*\n%s*", " ") .. " " .. link) or ("- " .. link)
-					if type(a.comment) == "string" and a.comment ~= "" then
-						vim.list_extend(new, { "", "- " .. vim.trim(a.comment):gsub("%s*\n%s*", " ") })
+				if not included(flat, a) then
+					if added == 0 then
+						lines = vim.tbl_filter(function(l)
+							return l ~= NONE
+						end, lines)
 					end
+					insert(lines, heading(a.color), annotation_lines(a, citekey))
+					added = added + 1
 				end
 			end
-			if #new == 0 then
+			if added == 0 then
 				return util.notify("No new annotations")
 			end
-			vim.api.nvim_buf_set_lines(0, -1, -1, false, new)
-			return util.notify("Added new annotations at the end")
+			local cursor = vim.api.nvim_win_get_cursor(0)
+			vim.api.nvim_buf_set_lines(0, 0, -1, false, lines)
+			pcall(vim.api.nvim_win_set_cursor, 0, cursor)
+			return util.notify(("Added %d new annotation%s"):format(added, added == 1 and "" or "s"))
 		end
 	end
 	util.notify("“" .. key .. "” isn't in Zotero", "warn")
