@@ -30,6 +30,7 @@ stow -D <package>
 | omarchy | `~/.config/omarchy` |
 | solaar | `~/.config/solaar` |
 | starship | `~/.config/starship.toml` |
+| superwhisper | `~/.config/superwhisper/vocabulary.csv` (load with `superwhisper vocab import ~/.config/superwhisper/vocabulary.csv`) |
 | tmux | `~/.config/tmux` |
 | vale | `~/.config/vale` |
 | wordcraft | `~/.config/wordcraft/Templates` |
