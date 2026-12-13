@@ -31,6 +31,7 @@ stow -D <package>
 | solaar | `~/.config/solaar` |
 | starship | `~/.config/starship.toml` |
 | superwhisper | `~/.config/superwhisper/vocabulary.csv` (load with `superwhisper vocab import ~/.config/superwhisper/vocabulary.csv`) |
+| vicinae | `~/.config/vicinae/user.json`: launcher settings (scripts folder, browse apps). vicinae and Pond rewrite `settings.json` (the theme), so it isn't stowed: add `"imports": ["user.json"]` to it once |
 | tmux | `~/.config/tmux` |
 | vale | `~/.config/vale` |
 | wordcraft | `~/.config/wordcraft/Templates` |

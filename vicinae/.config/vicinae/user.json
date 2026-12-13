@@ -1,0 +1,21 @@
+// Adam's vicinae settings, imported by ~/.config/vicinae/settings.json
+// (which vicinae and Pond rewrite, theme included, so it isn't stowed).
+{
+   "$schema": "https://vicinae.com/schemas/config.json",
+   "providers": {
+      "scripts": {
+         "preferences": {
+            "customDirs": [
+               "/home/adam/scripts"
+            ]
+         }
+      },
+      "system": {
+         "entrypoints": {
+            "browse-apps": {
+               "enabled": true
+            }
+         }
+      }
+   }
+}
