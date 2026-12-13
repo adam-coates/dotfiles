@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time setup for ~/scripts/univpn2.sh (Uni Graz VPN) on Arch/Omarchy.
+# One-time setup for ~/scripts/univpn2.sh (Uni Graz VPN) on Arch (Omarchy or Pond).
 # Not a stow package: it installs root-owned files, so install.sh skips it.
 #
 # Usage: system/univpn/setup.sh <uni-username, e.g. first.last@uni-graz.at>
@@ -23,7 +23,9 @@ if [[ ! -f $config && -z $username ]]; then
   exit 1
 fi
 
-yay -S --needed --noconfirm openconnect openconnect-sso
+# openconnect-sso is in the AUR: yay (Omarchy) or paru (Pond).
+aur=$(command -v yay || command -v paru) || { echo "Needs yay or paru" >&2; exit 1; }
+"$aur" -S --needed --noconfirm openconnect openconnect-sso
 
 # Root-owned helpers that fix every openconnect option, so the sudoers rule
 # below can't be used to run arbitrary commands as root.
