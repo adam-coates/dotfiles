@@ -265,6 +265,15 @@ function M.highlights()
 		end
 	end
 
+	-- Symbols in the statusline, pickers and other panes use these: colour the symbol,
+	-- not what's behind it (gruvbox-material's diagnostic_text_highlight tints them).
+	-- The code itself keeps its tint, from the DiagnosticUnderline groups.
+	for _, level in ipairs({ "Error", "Warn", "Info", "Hint", "Ok" }) do
+		local hl = get("Diagnostic" .. level)
+		hl.bg, hl.ctermbg = nil, nil
+		set("Diagnostic" .. level, hl)
+	end
+
 	-- Headings: the theme's colour on a faint band of itself.
 	local heads = { c.red, c.orange, c.yellow, c.green, c.blue, c.magenta }
 	for i, color in ipairs(heads) do
