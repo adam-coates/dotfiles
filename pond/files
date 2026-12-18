@@ -1,0 +1,41 @@
+# This PC's Pond settings, as paths under ~. apply.sh copies them from home/
+# into place; save.sh copies them back after you change something in Settings.
+
+# Hyprland: shortcuts (Super+B Chrome), the monitor, mouse and touchpad,
+# DeckCraft on Wayland
+.config/hypr/bindings.lua
+.config/hypr/cfg/display.lua
+.config/hypr/cfg/input.lua
+.config/hypr/cfg/misc.lua
+
+# Pond's Settings: bar layout, 24-hour clock, plugins (AirPods, weather in
+# Graz, agents), theme, wallpaper, window borders
+.config/pond-interface/bar.json
+.config/pond-interface/datetime.json
+.config/pond-interface/plugins.json
+.config/pond-interface/theme.json
+.config/pond-interface/wallpaper.json
+.config/pond-interface/windows.json
+
+# The terminal and monospace font (TX02 Nerd Font: install it separately)
+.config/kitty/kitty.conf
+.config/kitty/pond-font.conf
+.config/fontconfig/conf.d/50-pond-hypr-fonts.conf
+
+# DeckCraft on Wayland for apps the launcher starts
+.config/environment.d/deckcraft.conf
+
+# Solaar: the mouse's thumb button dictates with Superwhisper; starts hidden
+.config/solaar/config.yaml
+.config/solaar/rules.yaml
+.config/autostart/solaar.desktop
+
+# Nextcloud at login, and its folder in Nautilus
+.config/autostart/Nextcloud.desktop
+.config/gtk-3.0/bookmarks
+
+# Default apps: Chrome, zathura for PDFs, satty for images, nvim for scripts
+.config/mimeapps.list
+
+# Pods (AirPods): microphone model, ear detection
+.config/pods/settings.json

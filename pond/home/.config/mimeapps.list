@@ -1,0 +1,17 @@
+[Default Applications]
+text/html=google-chrome.desktop
+x-scheme-handler/http=google-chrome.desktop
+x-scheme-handler/https=google-chrome.desktop
+x-scheme-handler/about=google-chrome.desktop
+x-scheme-handler/unknown=google-chrome.desktop
+x-scheme-handler/superwhisper=superwhisper-url.desktop
+x-scheme-handler/claude-cli=claude-code-url-handler.desktop
+x-scheme-handler/obsidian=notes-clip.desktop
+text/x-shellscript=nvim.desktop
+application/pdf=org.pwmt.zathura-pdf-mupdf.desktop
+image/png=satty.desktop
+
+[Added Associations]
+text/x-shellscript=org.neovim.nvim.desktop;nvim.desktop;
+application/pdf=org.pwmt.zathura-pdf-mupdf.desktop;
+image/png=satty.desktop;

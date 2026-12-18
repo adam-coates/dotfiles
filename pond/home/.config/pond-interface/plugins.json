@@ -1,0 +1,12 @@
+{
+  "enabled": [
+    "pond.airpods",
+    "pond.weather",
+    "pond.agents"
+  ],
+  "settings": {
+    "pond.weather": {
+      "location": "Graz, Austria"
+    }
+  }
+}

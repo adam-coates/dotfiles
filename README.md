@@ -17,6 +17,25 @@ stow */
 stow -D <package>
 ```
 
+## On pond-hyprland
+
+`./install.sh` notices Pond (`/usr/share/pond-interface`) and stows only
+nvim, vicinae, superwhisper, scripts, herdr and zathura: Pond brings its own
+bash, kitty, starship and Hyprland config. It then runs `pond/apply.sh`, which
+copies this PC's Pond settings into place (the paths in `pond/files`, kept in
+`pond/home`): shortcuts, monitor, mouse, bar, plugins, theme, font, Solaar,
+default apps and so on. They're copied, not linked, because Pond's Settings and
+Superwhisper rewrite them.
+
+- After changing something in Pond's Settings: `pond/save.sh`, then commit.
+- On a new install, Pond installs Superwhisper at the first login: run
+  `pond/apply.sh` again once it has, for its shortcuts and vocabulary.
+- Not in here: the TX02 Nerd Font (licensed; copy it to
+  `~/.local/share/fonts/Berkeley_Mono_TX-02`), herdr (`curl -fsSL
+  https://herdr.dev/install.sh | sh`), the AppImages in `~/Applications`
+  (DeckCraft and the rest), the university VPN (`system/univpn/setup.sh`), and
+  accounts (Superwhisper, Nextcloud, Chrome, `gh auth login`).
+
 ## Packages
 
 | Package | Target |

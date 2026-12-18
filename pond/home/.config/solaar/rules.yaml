@@ -1,0 +1,12 @@
+%YAML 1.3
+---
+# Superwhisper: hold the thumb (gesture) button to dictate, let go to stop.
+# Superwhisper's own mouse shortcut takes only Mouse4/Mouse5, and the thumb
+# button sends nothing unless Solaar diverts it (divert-keys 195 in config.yaml).
+- Key: [Mouse Gesture Button, pressed]
+- Execute: [/home/adam/.local/bin/superwhisper, start]
+...
+---
+- Key: [Mouse Gesture Button, released]
+- Execute: [/home/adam/.local/bin/superwhisper, stop]
+...

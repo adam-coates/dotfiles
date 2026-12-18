@@ -49,6 +49,23 @@ is_omarchy() {
   [[ -d /usr/share/omarchy ]] || command -v omarchy >/dev/null 2>&1
 }
 
+# On pond-hyprland, Pond owns bash, kitty, starship and the Hyprland config:
+# only these packages are stowed there, and pond/apply.sh copies in this PC's
+# Pond settings (pond/files).
+POND_PKGS=(nvim vicinae superwhisper scripts herdr zathura)
+
+is_pond() {
+  [[ -d /usr/share/pond-interface ]]
+}
+
+is_pond_pkg() {
+  local p
+  for p in "${POND_PKGS[@]}"; do
+    [[ "$p" == "$1" ]] && return 0
+  done
+  return 1
+}
+
 is_omarchy_pkg() {
   local p
   for p in "${OMARCHY_PKGS[@]}"; do
@@ -63,11 +80,24 @@ for pkg in */; do
   pkg="${pkg%/}"
   # system/ holds root-level setup (e.g. system/univpn/setup.sh), not stow packages.
   [[ "$pkg" == system ]] && continue
+  # pond/ is copied by pond/apply.sh, not stowed.
+  [[ "$pkg" == pond ]] && continue
+  if is_pond && ! is_pond_pkg "$pkg"; then
+    echo "Skipped $pkg (Pond has its own)"
+    continue
+  fi
   if is_omarchy_pkg "$pkg" && ! is_omarchy; then
     echo "Skipped $pkg (not running Omarchy)"
     continue
   fi
-  dry_run=$(stow -n -t "$HOME" "${STOW_OPTS[@]}" "$pkg" 2>&1 || true)
+  # On Pond, apps write into these folders (Superwhisper its preferences,
+  # vicinae its settings, herdr its logs): link the files, not the folder,
+  # or that would all land in this repo. nvim and scripts stay whole links.
+  pkg_opts=()
+  if is_pond && [[ "$pkg" != nvim && "$pkg" != scripts ]]; then
+    pkg_opts=(--no-folding)
+  fi
+  dry_run=$(stow -n -t "$HOME" "${STOW_OPTS[@]}" "${pkg_opts[@]}" "$pkg" 2>&1 || true)
   # sed -E rather than grep -P so this also works with macOS's BSD tools.
   conflicts=$(echo "$dry_run" | sed -nE 's/.*(over existing target |not owned by stow: |neither a link nor a directory: )([^ ]+).*/\2/p' | sort -u)
 
@@ -75,7 +105,7 @@ for pkg in */; do
     backup_target "$target"
   done
 
-  if stow -t "$HOME" "${STOW_OPTS[@]}" "$pkg"; then
+  if stow -t "$HOME" "${STOW_OPTS[@]}" "${pkg_opts[@]}" "$pkg"; then
     echo "Stowed $pkg"
   else
     echo "FAILED to stow $pkg" >&2
@@ -137,6 +167,11 @@ fi
 # obsidian:// links, which Obsidian Web Clipper opens, save the clip into ~/notes.
 if command -v xdg-mime >/dev/null 2>&1 && [[ -x "$HOME/scripts/notes-tools/notes-clip" ]]; then
   "$HOME/scripts/notes-tools/notes-clip" --install
+fi
+
+if is_pond; then
+  echo "Pond settings:"
+  BACKUP_DIR="$BACKUP_DIR" ./pond/apply.sh || failed+=(pond)
 fi
 
 [[ -d "$BACKUP_DIR" ]] && echo "Replaced files were backed up to $BACKUP_DIR"

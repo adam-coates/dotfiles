@@ -1,0 +1,21 @@
+{
+  "position": "top",
+  "layout": {
+    "start": [
+      "workspaces",
+      "media",
+      "installs"
+    ],
+    "center": [
+      "clock"
+    ],
+    "end": [
+      "recording",
+      "screenshot",
+      "plugins",
+      "tray",
+      "controls",
+      "notifications"
+    ]
+  }
+}

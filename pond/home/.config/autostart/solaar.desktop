@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Solaar
+Comment=Mouse buttons, such as the thumb button that dictates with Superwhisper
+Exec=solaar --window=hide
+Icon=solaar
+Terminal=false
+StartupNotify=false
