@@ -10,7 +10,15 @@ local settings = require("settings")
 
 local M = {}
 
+-- On pond-hyprland, Settings → Appearance keeps the theme in a folder of its own,
+-- laid out the same way. Nothing there calls the hook, so it is always watched.
+-- Only where Pond is installed: a folder it left behind doesn't count on Omarchy.
 local state = vim.env.HOME .. "/.local/state/omarchy/current"
+local pond = (vim.env.XDG_STATE_HOME or (vim.env.HOME .. "/.local/state")) .. "/pond-interface/current"
+local on_pond = vim.uv.fs_stat("/usr/share/pond-interface/shell") ~= nil and vim.uv.fs_stat(pond) ~= nil
+if on_pond then
+	state = pond
+end
 M.spec_file = state .. "/theme/neovim.lua"
 M.name_file = state .. "/theme.name"
 M.colors_file = state .. "/theme/colors.toml"
@@ -376,7 +384,7 @@ function M.load()
 	apply()
 	local socket = vim.fs.basename(vim.v.servername or "")
 	local hooked = socket:match("^nvim%.") or socket:match("^nvim%-old%.")
-	if omarchy() and not hooked then
+	if on_pond or (omarchy() and not hooked) then
 		watch()
 	end
 	vim.api.nvim_create_user_command("ThemeReload", M.reload, { desc = "Re-apply the current theme" })

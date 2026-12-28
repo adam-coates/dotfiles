@@ -3,10 +3,11 @@
 -- omarchy/.config/omarchy/themed/markdown-preview*.tpl) into the current
 -- theme folder: CSS variables for the page, and mermaid's theme as JSON.
 -- The page loads both when it opens, so refresh the browser after a switch.
+-- On pond-hyprland, Pond's Settings → Appearance writes the same two files.
 
 local M = {}
 
-M.theme_dir = vim.env.HOME .. "/.local/state/omarchy/current/theme"
+M.theme_dir = vim.fs.dirname(require("config.theme").spec_file)
 
 local function read(name)
 	local path = M.theme_dir .. "/" .. name
