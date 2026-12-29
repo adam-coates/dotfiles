@@ -34,13 +34,13 @@ function M.update()
 	vim.g.mkdp_preview_options = next(options) and options or nil
 end
 
--- Open the preview as a chrome-less app window, the way Omarchy opens web apps.
--- omarchy-launch-webapp picks the default browser if it's Chromium-based
--- (Chrome, Brave, Edge, ...) and falls back to Chromium. Without Omarchy, or
--- with vim.g.markdown_preview_app = false, it opens in a normal browser tab.
+-- Open the preview as a chrome-less app window, the way Omarchy opens web apps
+-- (see notes/browser.lua, which also knows pond-hyprland's command and plain
+-- Chromium-based browsers). With vim.g.markdown_preview_app = false, it opens
+-- in a normal browser tab.
 function M.open(url)
-	if vim.g.markdown_preview_app ~= false and vim.fn.executable("omarchy-launch-webapp") == 1 then
-		vim.system({ "omarchy-launch-webapp", url }, { detach = true })
+	if vim.g.markdown_preview_app ~= false then
+		require("notes.browser").open(url)
 	else
 		vim.ui.open(url)
 	end

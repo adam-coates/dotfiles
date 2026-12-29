@@ -15,9 +15,13 @@ function M.open(url)
 		return
 	end
 
-	if vim.fn.executable("omarchy-launch-webapp") == 1 then
-		vim.system({ "omarchy-launch-webapp", url }, { detach = true })
-		return
+	-- Omarchy's command, or pond-hyprland's: both take the default browser if
+	-- it can open app windows.
+	for _, launcher in ipairs({ "omarchy-launch-webapp", "pond-launch-webapp" }) do
+		if vim.fn.executable(launcher) == 1 then
+			vim.system({ launcher, url }, { detach = true })
+			return
+		end
 	end
 
 	for _, browser in ipairs(browsers) do
