@@ -86,7 +86,7 @@
       "version": "2.0.0 - 3.0.0"
     },
     "markdown-preview.nvim": {
-      "rev": "84c376a52b0e0fc79e471e6c414371f0ed14e597",
+      "rev": "20ce10f941d4932fee07928b1cbf8168d5363fd7",
       "src": "https://github.com/adam-coates/markdown-preview.nvim"
     },
     "mason-tool-installer.nvim": {
